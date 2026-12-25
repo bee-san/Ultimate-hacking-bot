@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 import discord
+from discord import app_commands
 
 DECODE, IDENTIFY = "ciphey", "what"
 # $ares is the name that the bot before this one had for it.
@@ -33,20 +34,12 @@ def parse(content: str) -> tuple[str, str] | None:
     return _COMMANDS[typed[1].lower()], (typed[2] or "").strip()
 
 
-def missing_permissions(message: discord.Message) -> list[str]:
-    """What the bot lacks to answer a message with an embed, a file and a reply."""
+def _permissions(message: discord.Message) -> discord.Permissions:
+    """What the bot may do in the channel of a message."""
     channel = message.channel
     if not message.guild or isinstance(channel, discord.PartialMessageable):
-        return []
-    has = channel.permissions_for(message.guild.me)
-    in_thread = isinstance(channel, discord.Thread)
-    needed = (
-        "send_messages_in_threads" if in_thread else "send_messages",
-        "embed_links",
-        "attach_files",
-        "read_message_history",
-    )
-    return [name for name in needed if not getattr(has, name)]
+        return discord.Permissions.all()
+    return channel.permissions_for(message.guild.me)
 
 
 class _Response:
@@ -83,7 +76,19 @@ class TypedRequest:
         self.answer: discord.PartialMessage | None = None
         self.response = _Response(self)
         self.followup = self
-        self._reference = message.to_reference(fail_if_not_exists=False)
+        self._may = _permissions(message)
+        # Discord refuses a reply from a bot that can't read older messages.
+        self._reference = (
+            message.to_reference(fail_if_not_exists=False)
+            if self._may.read_message_history
+            else None
+        )
+
+    def missing_permissions(self) -> list[str]:
+        """What the bot lacks for any answer."""
+        in_thread = isinstance(self.channel, discord.Thread)
+        send = "send_messages_in_threads" if in_thread else "send_messages"
+        return [name for name in (send, "embed_links") if not getattr(self._may, name)]
 
     async def send(self, *, ephemeral: bool = False, **reply: Any) -> discord.Message:
         return await self.channel.send(
@@ -91,6 +96,8 @@ class TypedRequest:
         )
 
     async def edit_original_response(self, **changes: Any) -> None:
+        if changes.get("attachments") and not self._may.attach_files:
+            raise app_commands.BotMissingPermissions(["attach_files"])
         await self.answer.edit(**changes)
 
     async def delete_original_response(self) -> None:

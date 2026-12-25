@@ -306,7 +306,19 @@ async def test_missing_permissions(bot, ciphey, sent):
     await receive(bot, message(f"$ciphey {BASE64}"))
     ciphey.decode.assert_not_awaited()
     (answer,) = sent.send
-    assert "embed links, attach files, read message history" in answer["content"]
+    assert "I need the embed links permission" in answer["content"]
+
+
+async def test_permissions_that_only_some_answers_need(bot, ciphey, sent):
+    few = discord.Permissions(view_channel=True, send_messages=True, embed_links=True)
+    join(bot, few)
+    await receive(bot, message(f"$ciphey {BASE64}"))
+    assert sent.send[0]["reference"] is None
+    assert "hello there" in sent.edit[0]["embed"].description
+    # The whole text would be in a file.
+    ciphey.decode.return_value = Answer("decoded", 1, "a " * 4000, ("Base64",), 0.9)
+    await receive(bot, message(f"$ciphey {BASE64}"))
+    assert "attach files permission" in sent.edit[1]["embed"].description
 
 
 async def test_a_channel_where_the_bot_can_not_write(bot, ciphey, sent):

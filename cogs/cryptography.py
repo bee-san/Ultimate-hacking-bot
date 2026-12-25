@@ -42,7 +42,7 @@ from uhb.services.next_step import (
     next_steps,
     step_after_decoding,
 )
-from uhb.typed import DECODE, IDENTIFY, TypedRequest, missing_permissions, parse
+from uhb.typed import DECODE, IDENTIFY, TypedRequest, parse
 
 Text = app_commands.Range[str, 1, 4000]
 Crib = app_commands.Range[str, 3, 100]
@@ -128,7 +128,7 @@ class Cryptography(commands.Cog, name="Crypto"):
                 self.slowing_down.use(request)
                 await answer_error(request, error)
             return
-        if missing := missing_permissions(message):
+        if missing := request.missing_permissions():
             error = app_commands.BotMissingPermissions(missing)
             # Without an embed, because that can be what is missing.
             with contextlib.suppress(discord.HTTPException):

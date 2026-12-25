@@ -74,7 +74,7 @@ These pictures are drawn from the bot's real answers and are not screenshots of 
 
 You need Python 3.11 or newer on Linux (x86-64 or ARM64) or an Apple silicon Mac, and a bot token from the [Discord developer portal](https://discord.com/developers/applications).
 
-The commands without a slash need the **Message Content Intent**: turn it on in the portal under **Bot**. Without it, the bot says so in its log, and everything else works. In a server, the bot needs the permissions View Channels, Send Messages, Send Messages in Threads, Embed Links, Attach Files and Read Message History to reply.
+The commands without a slash need the **Message Content Intent**: turn it on in the portal under **Bot**. Without it, the bot says so in its log, and everything else works. In a server, the bot needs the permissions View Channels, Send Messages (and Send Messages in Threads) and Embed Links. Read Message History lets it answer as a reply, and Attach Files lets it send answers that are too long for a message.
 
 ```sh
 python3 -m venv .venv
