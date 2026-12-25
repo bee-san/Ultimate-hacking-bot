@@ -11,7 +11,7 @@ from uhb.errors import UserError
 
 logger = logging.getLogger(__name__)
 
-TIMEOUT = aiohttp.ClientTimeout(total=10)
+TIMEOUT_SECONDS = 10.0
 MAX_BYTES = 5 * 1024 * 1024
 USER_AGENT = (
     f"UltimateHackingBot/{__version__} "
@@ -22,9 +22,13 @@ USER_AGENT = (
 class HttpClient:
     """A wrapper around one aiohttp session, shared by all commands."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self, *, timeout: float = TIMEOUT_SECONDS, max_bytes: int = MAX_BYTES
+    ) -> None:
+        self._max_bytes = max_bytes
         self._session = aiohttp.ClientSession(
-            timeout=TIMEOUT, headers={"User-Agent": USER_AGENT}
+            timeout=aiohttp.ClientTimeout(total=timeout),
+            headers={"User-Agent": USER_AGENT},
         )
 
     async def close(self) -> None:
@@ -42,7 +46,7 @@ class HttpClient:
                 body = bytearray()
                 async for chunk in response.content.iter_chunked(64 * 1024):
                     body += chunk
-                    if len(body) > MAX_BYTES:
+                    if len(body) > self._max_bytes:
                         raise UserError(f"The answer from {host} is too big.")
         except TimeoutError as error:
             logger.warning("%s timed out", host)

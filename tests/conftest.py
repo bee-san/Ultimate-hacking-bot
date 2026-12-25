@@ -27,3 +27,11 @@ class FakeHttp:
 @pytest.fixture
 def http():
     return FakeHttp()
+
+
+@pytest.fixture(autouse=True)
+def no_dotenv(monkeypatch, tmp_path):
+    """Keep a developer's .env file out of the tests."""
+    file = tmp_path / "empty.env"
+    file.write_text("")
+    monkeypatch.setenv("UHB_ENV_FILE", str(file))

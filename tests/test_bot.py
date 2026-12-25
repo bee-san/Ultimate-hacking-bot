@@ -1,4 +1,5 @@
 import asyncio
+import datetime
 import logging
 import os
 import signal
@@ -15,6 +16,7 @@ from uhb.config import Config
 from uhb.errors import UserError
 
 COMMANDS = {"binaries", "ciphey", "crack", "identify", "revshells", "tldr"}
+TOKEN = "fake.token.for-tests"
 
 
 @pytest.fixture
@@ -156,6 +158,29 @@ def quiet(monkeypatch):
     logging.getLogger().setLevel(level)
 
 
+async def test_the_http_client_uses_the_settings():
+    bot = UltimateHackingBot(
+        Config(token=TOKEN, http_timeout_seconds=2.0, http_max_bytes=123)
+    )
+    bot.tree.sync = AsyncMock(return_value=[])
+    async with bot:
+        await bot.setup_hook()
+        assert bot.http_client._max_bytes == 123
+        assert bot.http_client._session.timeout.total == 2.0
+
+
+async def test_cooldowns_come_from_the_settings(bot):
+    bot.config = Config(token=TOKEN, cooldown_seconds=7)
+    command = bot.tree.get_command("ciphey")
+    now = datetime.datetime.now(datetime.UTC)
+    fake = SimpleNamespace(client=bot, user=SimpleNamespace(id=99), created_at=now)
+    for _ in range(3):
+        await command.checks[0](fake)
+    with pytest.raises(app_commands.CommandOnCooldown) as caught:
+        await command.checks[0](fake)
+    assert caught.value.retry_after == pytest.approx(7, abs=0.1)
+
+
 def test_main_without_a_token(monkeypatch, quiet):
     monkeypatch.delenv("DISCORD_TOKEN", raising=False)
     assert main() == EXIT_CONFIG
@@ -165,7 +190,8 @@ def test_main_with_a_wrong_token(monkeypatch, quiet, caplog):
     async def rejected(config):
         raise discord.LoginFailure("no")
 
-    monkeypatch.setenv("DISCORD_TOKEN", "s3cret")
+    token = TOKEN
+    monkeypatch.setenv("DISCORD_TOKEN", token)
     monkeypatch.setattr(bot_module, "run", rejected)
     assert main() == EXIT_CONFIG
-    assert "s3cret" not in caplog.text
+    assert token not in caplog.text

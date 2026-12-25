@@ -58,9 +58,9 @@ def script(tmp_path, body):
 
 
 async def test_a_hanging_ciphey_is_killed(tmp_path, monkeypatch):
-    monkeypatch.setattr(ciphey, "KILL_SECONDS", 0.5)
+    monkeypatch.setattr(ciphey, "KILL_GRACE_SECONDS", 0)
     pid = tmp_path / "pid"
-    runner = Ciphey(script(tmp_path, f"echo $$ > {pid}\nexec sleep 60"))
+    runner = Ciphey(script(tmp_path, f"echo $$ > {pid}\nexec sleep 60"), timeout=0.5)
     with pytest.raises(UserError, match="ran out of time"):
         await runner.decode("text")
     killed = int(pid.read_text())

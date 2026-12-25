@@ -22,9 +22,10 @@ You need Python 3.11 or newer on Linux (x86-64 or ARM64) or an Apple silicon Mac
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env    # then put your token in it
-set -a; . ./.env; set +a
 .venv/bin/python main.py
 ```
+
+The bot reads `.env` from the repository root on start. Variables already set in the environment win over the file.
 
 Or with Docker:
 
@@ -35,17 +36,31 @@ docker run --rm --env-file .env uhb
 
 ## Settings
 
-`config.toml` has the defaults. Environment variables override them.
+Every setting is read once at start by `uhb/config.py`. The order is: the environment, then `.env`, then the defaults in `config.toml`. An empty value counts as not set. `UHB_ENV_FILE` points at another `.env` file if you keep it somewhere else.
 
-| Variable | Meaning |
-| --- | --- |
-| `DISCORD_TOKEN` | The bot token. Required. |
-| `UHB_HIDDEN_REPLIES` | `true`: only the person who used a command sees the answer |
-| `UHB_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
-| `UHB_GUILD_ID` | Registers the commands in this server only, for development |
-| `SHODAN_API_KEY` | Not used yet |
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DISCORD_TOKEN` | none | The bot token. Required. Copy it from the Discord developer portal without a `Bot ` prefix. |
+| `UHB_HIDDEN_REPLIES` | `false` | `true`: only the person who used a command sees the answer |
+| `UHB_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` |
+| `UHB_GUILD_ID` | none | Registers the commands in this server only, for development |
+| `UHB_HTTP_TIMEOUT` | `10` | Seconds to wait for an answer from GTFOBins, LOLBAS, tldr-pages and Weakpass |
+| `UHB_HTTP_MAX_BYTES` | `5242880` | Largest answer to accept from those sites, in bytes |
+| `UHB_CIPHEY_TIMEOUT` | `10` | Seconds `/ciphey` may search before it gives up |
+| `UHB_CIPHEY_MAX_PARALLEL` | `2` | How many `/ciphey` searches may run at once |
+| `UHB_COOLDOWN_SECONDS` | `30` | Seconds a user waits between uses of `/ciphey` and `/crack` |
+| `SHODAN_API_KEY` | none | Not used yet |
+| `UHB_ENV_FILE` | `.env` | Path of the `.env` file to read instead of the one next to `config.toml` |
 
-The bot exits with code 78 if the settings or the token are wrong. A restart doesn't help then, so with systemd use `RestartPreventExitStatus=78`.
+`config.toml` holds the bot's own defaults and is not secret:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `bot.description` | `Ultimate hacking bot` | Shown in Discord's list of the bot's commands |
+| `bot.hidden_replies` | `false` | Same as `UHB_HIDDEN_REPLIES` |
+| `bot.log_level` | `INFO` | Same as `UHB_LOG_LEVEL` |
+
+The bot checks the settings before it connects. A missing token, a token that doesn't look like one, an unknown log level, a server ID that isn't a number or a limit that isn't a positive number stops it with a message naming the setting, and it exits with code 78. A restart doesn't help then, so with systemd use `RestartPreventExitStatus=78`.
 
 ## Work on it
 

@@ -15,9 +15,10 @@ from pathlib import Path
 from uhb.errors import UserError
 
 SEARCH_SECONDS = 10
-# Ciphey stops by itself after SEARCH_SECONDS. This is for when it doesn't.
-KILL_SECONDS = SEARCH_SECONDS + 5
+# Ciphey stops by itself after the search timeout. This is for when it doesn't.
+KILL_GRACE_SECONDS = 5
 MAX_PARALLEL = 2
+RAYON_THREADS = "2"
 
 
 @dataclass(frozen=True)
@@ -54,9 +55,17 @@ def parse_answer(output: bytes) -> Decoded:
 
 
 class Ciphey:
-    def __init__(self, command: str | None = None) -> None:
+    def __init__(
+        self,
+        command: str | None = None,
+        *,
+        timeout: float = SEARCH_SECONDS,
+        max_parallel: int = MAX_PARALLEL,
+    ) -> None:
         self._command = command or find_ciphey()
-        self._slots = asyncio.Semaphore(MAX_PARALLEL)
+        self._timeout = timeout
+        self._kill_after = timeout + KILL_GRACE_SECONDS
+        self._slots = asyncio.Semaphore(max_parallel)
 
     async def decode(self, text: str) -> Decoded:
         async with self._slots:
@@ -69,16 +78,16 @@ class Ciphey:
             self._command,
             "--json",
             "--cracking-timeout",
-            str(SEARCH_SECONDS),
+            str(self._timeout),
             "--file",
             "/dev/stdin",
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
-            env={**_environment(), "RAYON_NUM_THREADS": "2"},
+            env={**_environment(), "RAYON_NUM_THREADS": RAYON_THREADS},
         )
         try:
-            async with asyncio.timeout(KILL_SECONDS):
+            async with asyncio.timeout(self._kill_after):
                 output, _ = await process.communicate(text.encode())
         except TimeoutError as error:
             raise UserError(

@@ -1,4 +1,5 @@
-# Defaults. The environment variables in .env.example override them.
+# Defaults for the bot. The environment variables in .env.example override them.
+# Secrets do not belong here: put them in .env or the environment.
 [bot]
 description = "Ultimate hacking bot"
 # true: only the person who used a command sees the answer.

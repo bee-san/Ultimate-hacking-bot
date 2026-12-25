@@ -3,7 +3,6 @@
 import asyncio
 import contextlib
 import logging
-import os
 import signal
 import uuid
 
@@ -88,7 +87,10 @@ class UltimateHackingBot(commands.Bot):
         self.config = config
 
     async def setup_hook(self) -> None:
-        self.http_client = HttpClient()
+        self.http_client = HttpClient(
+            timeout=self.config.http_timeout_seconds,
+            max_bytes=self.config.http_max_bytes,
+        )
         for extension in EXTENSIONS:
             await self.load_extension(extension)
         await self.sync_commands()
@@ -161,7 +163,7 @@ def main() -> int:
     discord.VoiceClient.warn_nacl = False
     discord.VoiceClient.warn_dave = False
     try:
-        config = load_config(os.environ)
+        config = load_config()
         logging.getLogger().setLevel(config.log_level)
         asyncio.run(run(config))
     except ConfigError as error:

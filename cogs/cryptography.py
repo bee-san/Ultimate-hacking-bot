@@ -1,5 +1,7 @@
 """Commands for encoded, encrypted and hashed text."""
 
+from collections.abc import Callable
+
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -12,15 +14,27 @@ from uhb.services.ciphey import Ciphey
 Text = app_commands.Range[str, 1, 4000]
 
 
+def _cooldown(uses: int) -> Callable[[discord.Interaction], app_commands.Cooldown]:
+    """A per-user cooldown whose length comes from the settings."""
+
+    def cooldown(interaction: discord.Interaction) -> app_commands.Cooldown:
+        return app_commands.Cooldown(uses, interaction.client.config.cooldown_seconds)
+
+    return cooldown
+
+
 class Cryptography(commands.Cog):
     def __init__(self, bot: UltimateHackingBot) -> None:
         self.bot = bot
         self.hidden = bot.config.hidden_replies
-        self.ciphey_runner = Ciphey()
+        self.ciphey_runner = Ciphey(
+            timeout=bot.config.ciphey_timeout_seconds,
+            max_parallel=bot.config.ciphey_max_parallel,
+        )
 
     @app_commands.command(description="Decode or decrypt text without knowing how")
     @app_commands.describe(text="The encoded or encrypted text")
-    @app_commands.checks.cooldown(3, 30)
+    @app_commands.checks.dynamic_cooldown(_cooldown(3))
     async def ciphey(self, interaction: discord.Interaction, text: Text) -> None:
         await interaction.response.defer(ephemeral=self.hidden)
         answer = await self.ciphey_runner.decode(text)
@@ -30,7 +44,7 @@ class Cryptography(commands.Cog):
 
     @app_commands.command(description="Look up the password behind a hash")
     @app_commands.describe(hash="An MD5, NTLM, SHA-1 or SHA-256 hash")
-    @app_commands.checks.cooldown(5, 30)
+    @app_commands.checks.dynamic_cooldown(_cooldown(5))
     async def crack(
         self, interaction: discord.Interaction, hash: app_commands.Range[str, 1, 200]
     ) -> None:

@@ -1,6 +1,5 @@
 import asyncio
 
-import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
@@ -35,9 +34,8 @@ async def url():
 
 
 @pytest.fixture
-async def client(monkeypatch):
-    monkeypatch.setattr(uhb_http, "TIMEOUT", aiohttp.ClientTimeout(total=0.3))
-    client = uhb_http.HttpClient()
+async def client():
+    client = uhb_http.HttpClient(timeout=0.3)
     yield client
     await client.close()
 
@@ -61,10 +59,13 @@ async def test_failures_are_readable(client, url, path, message):
         await client.get_json(url + path)
 
 
-async def test_big_answers_are_refused(client, url, monkeypatch):
-    monkeypatch.setattr(uhb_http, "MAX_BYTES", 4)
-    with pytest.raises(UserError, match="too big"):
-        await client.get_text(url + "hello")
+async def test_big_answers_are_refused(url):
+    client = uhb_http.HttpClient(max_bytes=4)
+    try:
+        with pytest.raises(UserError, match="too big"):
+            await client.get_text(url + "hello")
+    finally:
+        await client.close()
 
 
 async def test_unreachable_server(client):
