@@ -43,6 +43,9 @@ Every setting is read once at start by `uhb/config.py`. The order is: the enviro
 | `DISCORD_TOKEN` | none | The bot token. Required. Copy it from the Discord developer portal without a `Bot ` prefix. |
 | `UHB_HIDDEN_REPLIES` | `false` | `true`: only the person who used a command sees the answer |
 | `UHB_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` |
+| `UHB_LOG_FILE` | none | Also write the log to this file, rotated when it reaches `UHB_LOG_MAX_BYTES` |
+| `UHB_LOG_MAX_BYTES` | `5242880` | Size at which the log file is rotated, in bytes |
+| `UHB_LOG_BACKUP_COUNT` | `5` | Rotated log files to keep; `0` keeps none |
 | `UHB_GUILD_ID` | none | Registers the commands in this server only, for development |
 | `UHB_HTTP_TIMEOUT` | `10` | Seconds to wait for an answer from GTFOBins, LOLBAS, tldr-pages and Weakpass |
 | `UHB_HTTP_MAX_BYTES` | `5242880` | Largest answer to accept from those sites, in bytes |
@@ -59,6 +62,9 @@ Every setting is read once at start by `uhb/config.py`. The order is: the enviro
 | `bot.description` | `Ultimate hacking bot` | Shown in Discord's list of the bot's commands |
 | `bot.hidden_replies` | `false` | Same as `UHB_HIDDEN_REPLIES` |
 | `bot.log_level` | `INFO` | Same as `UHB_LOG_LEVEL` |
+| `bot.log_file` | empty | Same as `UHB_LOG_FILE` |
+| `bot.log_max_bytes` | `5242880` | Same as `UHB_LOG_MAX_BYTES` |
+| `bot.log_backup_count` | `5` | Same as `UHB_LOG_BACKUP_COUNT` |
 
 The bot checks the settings before it connects. A missing token, a token that doesn't look like one, an unknown log level, a server ID that isn't a number or a limit that isn't a positive number stops it with a message naming the setting, and it exits with code 78. A restart doesn't help then, so with systemd use `RestartPreventExitStatus=78`.
 
@@ -70,6 +76,14 @@ The bot checks the settings before it connects. A missing token, a token that do
 ```
 
 `uhb/services/` has what the commands do, without any Discord code. `cogs/` connects it to slash commands. Raise `UserError` for anything the user should read. The error handler shows it, and logs everything else as a bug.
+
+## Logging and errors
+
+Logging goes through the standard `logging` module (`uhb/logging_config.py` sets up the root logger once at start). Every line has the time, level, module name and message. By default it goes to stderr; set `UHB_LOG_FILE` to also write a rotating file.
+
+Every failed slash command is answered with an embed by `CommandTree.on_error` in `uhb/bot.py`: user errors show their text, cooldowns and missing permissions get a plain message, bad arguments and unknown commands get a hint to try again, and anything unexpected is logged with a full traceback and an 8-character reference that is shown to the user. Prefix commands get the same treatment through `on_command_error`. Exceptions in event listeners are logged by `on_error`.
+
+Background loops should use `@logged_loop(...)` from `uhb/tasks.py` instead of `@tasks.loop(...)`: an exception in the body is logged with its traceback and the loop keeps running, where `discord.ext.tasks` would stop it.
 
 ## Licence
 

@@ -32,6 +32,9 @@ class Config:
     description: str = "Ultimate hacking bot"
     hidden_replies: bool = False
     log_level: str = "INFO"
+    log_file: Path | None = None
+    log_max_bytes: int = 5 * 1024 * 1024
+    log_backup_count: int = 5
     guild_id: int | None = None
     shodan_api_key: str | None = field(default=None, repr=False)
     http_timeout_seconds: float = 10.0
@@ -93,6 +96,20 @@ def load_config(
         ),
         log_level=_log_level(
             env.get("UHB_LOG_LEVEL", settings.get("log_level", Config.log_level))
+        ),
+        log_file=_log_file(env.get("UHB_LOG_FILE", settings.get("log_file"))),
+        log_max_bytes=_positive_int(
+            "UHB_LOG_MAX_BYTES",
+            env.get(
+                "UHB_LOG_MAX_BYTES", settings.get("log_max_bytes", Config.log_max_bytes)
+            ),
+        ),
+        log_backup_count=_non_negative_int(
+            "UHB_LOG_BACKUP_COUNT",
+            env.get(
+                "UHB_LOG_BACKUP_COUNT",
+                settings.get("log_backup_count", Config.log_backup_count),
+            ),
         ),
         guild_id=_guild_id(env.get("UHB_GUILD_ID")),
         shodan_api_key=env.get("SHODAN_API_KEY"),
@@ -172,6 +189,13 @@ def _log_level(value: object) -> str:
     return level
 
 
+def _log_file(value: object) -> Path | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return Path(text) if text else None
+
+
 def _guild_id(value: str | None) -> int | None:
     if value is None:
         return None
@@ -194,4 +218,11 @@ def _positive_int(name: str, value: object) -> int:
     text = str(value)
     if not text.isdecimal() or int(text) <= 0:
         raise ConfigError(f"{name} must be a whole number above 0, not {value!r}")
+    return int(text)
+
+
+def _non_negative_int(name: str, value: object) -> int:
+    text = str(value)
+    if not text.isdecimal():
+        raise ConfigError(f"{name} must be a whole number, not {value!r}")
     return int(text)

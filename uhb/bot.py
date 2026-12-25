@@ -13,6 +13,7 @@ from discord.ext import commands
 from uhb.config import Config, load_config
 from uhb.errors import ConfigError, UserError
 from uhb.http import HttpClient
+from uhb.logging_config import setup_logging
 from uhb.replies import error_embed
 
 logger = logging.getLogger(__name__)
@@ -22,6 +23,36 @@ EXTENSIONS = ("cogs.cryptography", "cogs.research")
 # EX_CONFIG of sysexits.h. A restart can't fix a missing or wrong token, so a
 # service manager can be told not to restart on this code.
 EXIT_CONFIG = 78
+
+
+def _interaction_context(interaction: discord.Interaction) -> str:
+    """Which command failed, for whom and where. Option values are left out."""
+    command = interaction.command.qualified_name if interaction.command else "unknown"
+    user = getattr(interaction.user, "id", "?")
+    guild = getattr(interaction.guild, "id", None)
+    where = f"guild {guild}" if guild is not None else "a direct message"
+    return f"/{command} by user {user} in {where}"
+
+
+def _context_context(ctx: commands.Context) -> str:
+    """The same, for a prefix command."""
+    command = ctx.command.qualified_name if ctx.command else "unknown"
+    user = getattr(ctx.author, "id", "?")
+    guild = getattr(ctx.guild, "id", None)
+    where = f"guild {guild}" if guild is not None else "a direct message"
+    return f"{ctx.prefix}{command} by user {user} in {where}"
+
+
+def _permissions(permissions: list[str]) -> str:
+    names = [permission.replace("_", " ") for permission in permissions]
+    return ", ".join(names) if names else "required"
+
+
+def _unexpected(error: Exception, where: str) -> str:
+    """Log an unexpected error with a reference and return the user's message."""
+    reference = uuid.uuid4().hex[:8]
+    logger.error("%s failed (reference %s)", where, reference, exc_info=error)
+    return f"Something went wrong. Reference: `{reference}`"
 
 
 class CommandTree(app_commands.CommandTree):
@@ -34,7 +65,8 @@ class CommandTree(app_commands.CommandTree):
         /,
     ) -> None:
         message = describe_error(interaction, error)
-        with contextlib.suppress(discord.HTTPException):
+        where = _interaction_context(interaction)
+        try:
             # The interaction may have expired, then nobody can be told.
             if interaction.response.is_done():
                 await interaction.followup.send(
@@ -44,30 +76,94 @@ class CommandTree(app_commands.CommandTree):
                 await interaction.response.send_message(
                     embed=error_embed(message), ephemeral=True
                 )
+        except discord.HTTPException:
+            logger.debug("%s: could not send the error message", where, exc_info=True)
 
 
 def describe_error(
     interaction: discord.Interaction, error: app_commands.AppCommandError
 ) -> str:
-    """Turn an error into a message for the user, and log it if it is a bug."""
+    """Turn an error into a message for the user, and log it with context."""
     cause = getattr(error, "original", error)
+    where = _interaction_context(interaction)
+
     if isinstance(cause, UserError):
+        logger.info("%s: %s", where, cause)
         return str(cause)
     if isinstance(error, app_commands.CommandOnCooldown):
+        logger.info("%s: on cooldown for %.1f s", where, error.retry_after)
         return f"Slow down. Try again in {error.retry_after:.0f} s."
+    if isinstance(error, app_commands.MissingPermissions):
+        logger.info("%s: missing permissions %s", where, error.missing_permissions)
+        return (
+            f"You need the {_permissions(error.missing_permissions)} permission "
+            "to use this command."
+        )
+    if isinstance(error, app_commands.BotMissingPermissions):
+        logger.warning(
+            "%s: bot is missing permissions %s", where, error.missing_permissions
+        )
+        return f"I need the {_permissions(error.missing_permissions)} permission to do that."
+    if isinstance(error, app_commands.NoPrivateMessage):
+        logger.info("%s: used in a direct message", where)
+        return "This command only works in a server."
+    if isinstance(error, app_commands.TransformerError):
+        logger.info("%s: bad argument %r: %s", where, error.value, error)
+        return (
+            "That value isn't valid for this command. Check the options and try again."
+        )
     if isinstance(error, app_commands.CheckFailure):
+        logger.info("%s: check failed: %s", where, error)
         return "You can't use this command here."
-    if isinstance(
-        error, (app_commands.CommandNotFound, app_commands.CommandSignatureMismatch)
-    ):
+    if isinstance(error, app_commands.CommandNotFound):
+        logger.info("%s: unknown command", where)
+        return "Unknown command. Try again in a moment."
+    if isinstance(error, app_commands.CommandSignatureMismatch):
+        logger.info("%s: command signature changed", where)
         return "This command has changed. Restart Discord and try again."
 
-    # The reference lets a bug report be matched with the log. The options of the
-    # command are not logged, because people paste secrets into them.
-    reference = uuid.uuid4().hex[:8]
-    name = interaction.command.qualified_name if interaction.command else "unknown"
-    logger.error("/%s failed (reference %s)", name, reference, exc_info=cause)
-    return f"Something went wrong. Reference: `{reference}`"
+    return _unexpected(cause, where)
+
+
+def describe_prefix_error(ctx: commands.Context, error: commands.CommandError) -> str:
+    """The same for a prefix command, which has a Context instead of an Interaction."""
+    cause = getattr(error, "original", error)
+    where = _context_context(ctx)
+
+    if isinstance(cause, UserError):
+        logger.info("%s: %s", where, cause)
+        return str(cause)
+    if isinstance(error, commands.CommandOnCooldown):
+        logger.info("%s: on cooldown for %.1f s", where, error.retry_after)
+        return f"Slow down. Try again in {error.retry_after:.0f} s."
+    if isinstance(error, commands.MissingPermissions):
+        logger.info("%s: missing permissions %s", where, error.missing_permissions)
+        return (
+            f"You need the {_permissions(error.missing_permissions)} permission "
+            "to use this command."
+        )
+    if isinstance(error, commands.BotMissingPermissions):
+        logger.warning(
+            "%s: bot is missing permissions %s", where, error.missing_permissions
+        )
+        return f"I need the {_permissions(error.missing_permissions)} permission to do that."
+    if isinstance(error, commands.MissingRequiredArgument):
+        logger.info("%s: missing argument %s", where, error.param.name)
+        return f"Missing argument: `{error.param.name}`."
+    if isinstance(error, commands.TooManyArguments):
+        logger.info("%s: too many arguments", where)
+        return "Too many arguments. Check the command and try again."
+    if isinstance(error, commands.BadArgument):
+        logger.info("%s: bad argument: %s", where, error)
+        return "That doesn't look right. Check the arguments and try again."
+    if isinstance(error, commands.CommandNotFound):
+        logger.info("%s: unknown command", where)
+        return "Unknown command. Try again in a moment."
+    if isinstance(error, commands.CheckFailure):
+        logger.info("%s: check failed: %s", where, error)
+        return "You can't use this command here."
+
+    return _unexpected(cause, where)
 
 
 class UltimateHackingBot(commands.Bot):
@@ -122,6 +218,18 @@ class UltimateHackingBot(commands.Bot):
             len(self.guilds),
         )
 
+    async def on_command_error(
+        self, ctx: commands.Context, error: commands.CommandError
+    ) -> None:
+        """Answer a failed prefix command, and log bugs with a traceback."""
+        message = describe_prefix_error(ctx, error)
+        with contextlib.suppress(discord.HTTPException):
+            await ctx.reply(embed=error_embed(message), mention_author=False)
+
+    async def on_error(self, event_method: str, /, *args, **kwargs) -> None:
+        """Log an exception in an event listener instead of only stderr."""
+        logger.exception("Error in the %s event handler", event_method)
+
     async def close(self) -> None:
         await super().close()
         if hasattr(self, "http_client"):
@@ -158,13 +266,17 @@ async def run(config: Config) -> None:
 
 def main() -> int:
     """Return the exit code of the process."""
-    discord.utils.setup_logging(level=logging.INFO)
     # The bot doesn't use voice, so its missing libraries are not worth a warning.
     discord.VoiceClient.warn_nacl = False
     discord.VoiceClient.warn_dave = False
     try:
         config = load_config()
-        logging.getLogger().setLevel(config.log_level)
+        setup_logging(
+            config.log_level,
+            log_file=config.log_file,
+            max_bytes=config.log_max_bytes,
+            backup_count=config.log_backup_count,
+        )
         asyncio.run(run(config))
     except ConfigError as error:
         logger.critical("%s", error)
@@ -174,4 +286,7 @@ def main() -> int:
         return EXIT_CONFIG
     except KeyboardInterrupt:
         pass
+    except Exception:
+        logger.exception("The bot stopped unexpectedly")
+        return 1
     return 0

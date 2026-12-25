@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from uhb.config import load_config, read_env_file
@@ -18,6 +20,9 @@ def test_defaults_come_from_the_file(path):
     assert config.description == "Test"
     assert config.hidden_replies is True
     assert config.log_level == "INFO"
+    assert config.log_file is None
+    assert config.log_max_bytes == 5 * 1024 * 1024
+    assert config.log_backup_count == 5
     assert config.guild_id is None
     assert config.shodan_api_key is None
     assert config.http_timeout_seconds == 10.0
@@ -27,12 +32,26 @@ def test_defaults_come_from_the_file(path):
     assert config.cooldown_seconds == 30.0
 
 
+def test_log_settings_come_from_the_file(tmp_path):
+    file = tmp_path / "config.toml"
+    file.write_text(
+        '[bot]\nlog_file = "logs/uhb.log"\nlog_max_bytes = 1024\nlog_backup_count = 2\n'
+    )
+    config = load_config({"DISCORD_TOKEN": TOKEN}, file)
+    assert config.log_file == Path("logs/uhb.log")
+    assert config.log_max_bytes == 1024
+    assert config.log_backup_count == 2
+
+
 def test_the_environment_wins(path):
     config = load_config(
         {
             "DISCORD_TOKEN": f" {TOKEN}\n",
             "UHB_HIDDEN_REPLIES": "false",
             "UHB_LOG_LEVEL": "debug",
+            "UHB_LOG_FILE": "logs/uhb.log",
+            "UHB_LOG_MAX_BYTES": "2048",
+            "UHB_LOG_BACKUP_COUNT": "0",
             "UHB_GUILD_ID": "42",
             "SHODAN_API_KEY": "key",
             "UHB_HTTP_TIMEOUT": "2.5",
@@ -46,6 +65,9 @@ def test_the_environment_wins(path):
     assert config.token == TOKEN
     assert config.hidden_replies is False
     assert config.log_level == "DEBUG"
+    assert config.log_file == Path("logs/uhb.log")
+    assert config.log_max_bytes == 2048
+    assert config.log_backup_count == 0
     assert config.guild_id == 42
     assert config.shodan_api_key == "key"
     assert config.http_timeout_seconds == 2.5
@@ -72,6 +94,16 @@ def test_a_missing_file_is_fine(tmp_path):
         ({"DISCORD_TOKEN": f"Bot {TOKEN}"}, "not a Discord bot token"),
         ({"DISCORD_TOKEN": TOKEN, "UHB_HIDDEN_REPLIES": "maybe"}, "UHB_HIDDEN_REPLIES"),
         ({"DISCORD_TOKEN": TOKEN, "UHB_LOG_LEVEL": "loud"}, "log level"),
+        ({"DISCORD_TOKEN": TOKEN, "UHB_LOG_MAX_BYTES": "0"}, "UHB_LOG_MAX_BYTES"),
+        ({"DISCORD_TOKEN": TOKEN, "UHB_LOG_MAX_BYTES": "big"}, "UHB_LOG_MAX_BYTES"),
+        (
+            {"DISCORD_TOKEN": TOKEN, "UHB_LOG_BACKUP_COUNT": "-1"},
+            "UHB_LOG_BACKUP_COUNT",
+        ),
+        (
+            {"DISCORD_TOKEN": TOKEN, "UHB_LOG_BACKUP_COUNT": "many"},
+            "UHB_LOG_BACKUP_COUNT",
+        ),
         ({"DISCORD_TOKEN": TOKEN, "UHB_GUILD_ID": "my server"}, "UHB_GUILD_ID"),
         ({"DISCORD_TOKEN": TOKEN, "UHB_HTTP_TIMEOUT": "fast"}, "UHB_HTTP_TIMEOUT"),
         ({"DISCORD_TOKEN": TOKEN, "UHB_HTTP_TIMEOUT": "0"}, "UHB_HTTP_TIMEOUT"),
