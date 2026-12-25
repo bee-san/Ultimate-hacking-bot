@@ -39,7 +39,7 @@ class Config:
     shodan_api_key: str | None = field(default=None, repr=False)
     http_timeout_seconds: float = 10.0
     http_max_bytes: int = 5 * 1024 * 1024
-    ciphey_timeout_seconds: float = 10.0
+    ciphey_timeout_seconds: int = 10
     ciphey_max_parallel: int = 2
     cooldown_seconds: float = 30.0
 
@@ -121,7 +121,7 @@ def load_config(
             "UHB_HTTP_MAX_BYTES",
             env.get("UHB_HTTP_MAX_BYTES", Config.http_max_bytes),
         ),
-        ciphey_timeout_seconds=_positive_float(
+        ciphey_timeout_seconds=_positive_int(
             "UHB_CIPHEY_TIMEOUT",
             env.get("UHB_CIPHEY_TIMEOUT", Config.ciphey_timeout_seconds),
         ),
@@ -155,7 +155,8 @@ def read_env_file(path: Path) -> dict[str, str]:
         name, separator, value = line.partition("=")
         name = name.strip()
         if not separator or not _KEY.fullmatch(name):
-            raise ConfigError(f"{path.name} line {number} is not KEY=VALUE: {line!r}")
+            # The line itself could be a token without its name.
+            raise ConfigError(f"{path.name} line {number} is not KEY=VALUE")
         values[name] = _unquote(value.strip(), path, number)
     return values
 

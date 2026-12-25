@@ -75,7 +75,7 @@ async-safe patterns throughout.
 
 ## Verification
 
-- `pytest`: 80 tests, including `setup_hook` loading both cogs and registering
+- `pytest`: covers `setup_hook` loading both cogs and registering
   all six commands, the error handler, config parsing, HTTP limits, and the
   services. `pytest-asyncio` runs in auto mode.
 - `ruff check .` and `ruff format --check .` pass; `python main.py` without a

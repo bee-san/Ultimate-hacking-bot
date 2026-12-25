@@ -27,7 +27,7 @@ def test_defaults_come_from_the_file(path):
     assert config.shodan_api_key is None
     assert config.http_timeout_seconds == 10.0
     assert config.http_max_bytes == 5 * 1024 * 1024
-    assert config.ciphey_timeout_seconds == 10.0
+    assert config.ciphey_timeout_seconds == 10
     assert config.ciphey_max_parallel == 2
     assert config.cooldown_seconds == 30.0
 
@@ -72,7 +72,7 @@ def test_the_environment_wins(path):
     assert config.shodan_api_key == "key"
     assert config.http_timeout_seconds == 2.5
     assert config.http_max_bytes == 1024
-    assert config.ciphey_timeout_seconds == 30.0
+    assert config.ciphey_timeout_seconds == 30
     assert config.ciphey_max_parallel == 4
     assert config.cooldown_seconds == 5.0
 
@@ -111,6 +111,7 @@ def test_a_missing_file_is_fine(tmp_path):
         ({"DISCORD_TOKEN": TOKEN, "UHB_HTTP_MAX_BYTES": "1.5"}, "UHB_HTTP_MAX_BYTES"),
         ({"DISCORD_TOKEN": TOKEN, "UHB_HTTP_MAX_BYTES": "0"}, "UHB_HTTP_MAX_BYTES"),
         ({"DISCORD_TOKEN": TOKEN, "UHB_CIPHEY_TIMEOUT": "-1"}, "UHB_CIPHEY_TIMEOUT"),
+        ({"DISCORD_TOKEN": TOKEN, "UHB_CIPHEY_TIMEOUT": "1.5"}, "UHB_CIPHEY_TIMEOUT"),
         (
             {"DISCORD_TOKEN": TOKEN, "UHB_CIPHEY_MAX_PARALLEL": "0"},
             "UHB_CIPHEY_MAX_PARALLEL",
@@ -194,3 +195,11 @@ def test_broken_env_lines_are_named(tmp_path, line, message):
     file.write_text(f"{line}\n")
     with pytest.raises(ConfigError, match=message):
         read_env_file(file)
+
+
+def test_a_token_without_its_name_is_not_repeated(tmp_path):
+    file = tmp_path / ".env"
+    file.write_text(f"# the token\n{TOKEN}\n")
+    with pytest.raises(ConfigError) as caught:
+        read_env_file(file)
+    assert str(caught.value) == ".env line 2 is not KEY=VALUE"

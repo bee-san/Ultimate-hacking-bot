@@ -34,15 +34,6 @@ def _interaction_context(interaction: discord.Interaction) -> str:
     return f"/{command} by user {user} in {where}"
 
 
-def _context_context(ctx: commands.Context) -> str:
-    """The same, for a prefix command."""
-    command = ctx.command.qualified_name if ctx.command else "unknown"
-    user = getattr(ctx.author, "id", "?")
-    guild = getattr(ctx.guild, "id", None)
-    where = f"guild {guild}" if guild is not None else "a direct message"
-    return f"{ctx.prefix}{command} by user {user} in {where}"
-
-
 def _permissions(permissions: list[str]) -> str:
     names = [permission.replace("_", " ") for permission in permissions]
     return ", ".join(names) if names else "required"
@@ -83,12 +74,16 @@ class CommandTree(app_commands.CommandTree):
 def describe_error(
     interaction: discord.Interaction, error: app_commands.AppCommandError
 ) -> str:
-    """Turn an error into a message for the user, and log it with context."""
+    """Turn an error into a message for the user, and log it with context.
+
+    What the person typed is never logged, because people paste secrets. The text
+    of a UserError can repeat it, so that stays out too.
+    """
     cause = getattr(error, "original", error)
     where = _interaction_context(interaction)
 
     if isinstance(cause, UserError):
-        logger.info("%s: %s", where, cause)
+        logger.info("%s: answered with an explanation", where)
         return str(cause)
     if isinstance(error, app_commands.CommandOnCooldown):
         logger.info("%s: on cooldown for %.1f s", where, error.retry_after)
@@ -108,7 +103,7 @@ def describe_error(
         logger.info("%s: used in a direct message", where)
         return "This command only works in a server."
     if isinstance(error, app_commands.TransformerError):
-        logger.info("%s: bad argument %r: %s", where, error.value, error)
+        logger.info("%s: bad argument", where)
         return (
             "That value isn't valid for this command. Check the options and try again."
         )
@@ -121,47 +116,6 @@ def describe_error(
     if isinstance(error, app_commands.CommandSignatureMismatch):
         logger.info("%s: command signature changed", where)
         return "This command has changed. Restart Discord and try again."
-
-    return _unexpected(cause, where)
-
-
-def describe_prefix_error(ctx: commands.Context, error: commands.CommandError) -> str:
-    """The same for a prefix command, which has a Context instead of an Interaction."""
-    cause = getattr(error, "original", error)
-    where = _context_context(ctx)
-
-    if isinstance(cause, UserError):
-        logger.info("%s: %s", where, cause)
-        return str(cause)
-    if isinstance(error, commands.CommandOnCooldown):
-        logger.info("%s: on cooldown for %.1f s", where, error.retry_after)
-        return f"Slow down. Try again in {error.retry_after:.0f} s."
-    if isinstance(error, commands.MissingPermissions):
-        logger.info("%s: missing permissions %s", where, error.missing_permissions)
-        return (
-            f"You need the {_permissions(error.missing_permissions)} permission "
-            "to use this command."
-        )
-    if isinstance(error, commands.BotMissingPermissions):
-        logger.warning(
-            "%s: bot is missing permissions %s", where, error.missing_permissions
-        )
-        return f"I need the {_permissions(error.missing_permissions)} permission to do that."
-    if isinstance(error, commands.MissingRequiredArgument):
-        logger.info("%s: missing argument %s", where, error.param.name)
-        return f"Missing argument: `{error.param.name}`."
-    if isinstance(error, commands.TooManyArguments):
-        logger.info("%s: too many arguments", where)
-        return "Too many arguments. Check the command and try again."
-    if isinstance(error, commands.BadArgument):
-        logger.info("%s: bad argument: %s", where, error)
-        return "That doesn't look right. Check the arguments and try again."
-    if isinstance(error, commands.CommandNotFound):
-        logger.info("%s: unknown command", where)
-        return "Unknown command. Try again in a moment."
-    if isinstance(error, commands.CheckFailure):
-        logger.info("%s: check failed: %s", where, error)
-        return "You can't use this command here."
 
     return _unexpected(cause, where)
 
@@ -217,14 +171,6 @@ class UltimateHackingBot(commands.Bot):
             self.user.id if self.user else "?",
             len(self.guilds),
         )
-
-    async def on_command_error(
-        self, ctx: commands.Context, error: commands.CommandError
-    ) -> None:
-        """Answer a failed prefix command, and log bugs with a traceback."""
-        message = describe_prefix_error(ctx, error)
-        with contextlib.suppress(discord.HTTPException):
-            await ctx.reply(embed=error_embed(message), mention_author=False)
 
     async def on_error(self, event_method: str, /, *args, **kwargs) -> None:
         """Log an exception in an event listener instead of only stderr."""

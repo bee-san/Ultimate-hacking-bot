@@ -9,14 +9,12 @@ from unittest.mock import AsyncMock, MagicMock
 import discord
 import pytest
 from discord import app_commands
-from discord.ext import commands
 
 from uhb import bot as bot_module
 from uhb.bot import (
     EXIT_CONFIG,
     UltimateHackingBot,
     describe_error,
-    describe_prefix_error,
     main,
     run,
 )
@@ -46,16 +44,6 @@ def interaction(done=False):
     fake.response.send_message = AsyncMock()
     fake.response.defer = AsyncMock()
     fake.followup.send = AsyncMock()
-    return fake
-
-
-def context():
-    fake = MagicMock()
-    fake.command.qualified_name = "ciphey"
-    fake.prefix = "!"
-    fake.author.id = 123
-    fake.guild.id = 456
-    fake.reply = AsyncMock()
     return fake
 
 
@@ -110,11 +98,11 @@ async def test_identify_answers(bot):
     assert "MD5" in fake.followup.send.await_args.kwargs["embed"].description
 
 
-def test_a_user_error_is_shown_and_logged_with_context(caplog):
+def test_a_user_error_is_shown_and_its_text_is_not_logged(caplog):
     caplog.set_level(logging.INFO)
     error = invoke_error(UserError("Not a hash."))
     assert describe_error(interaction(), error) == "Not a hash."
-    assert "Not a hash." in caplog.text
+    assert "Not a hash." not in caplog.text
     assert "/ciphey by user 123 in guild 456" in caplog.text
     assert caplog.records[0].levelno == logging.INFO
 
@@ -150,13 +138,16 @@ def test_bot_missing_permissions_message():
     assert message.startswith("I need")
 
 
-def test_bad_argument_message():
+def test_bad_argument_message(caplog):
+    caplog.set_level(logging.INFO)
     transformer = SimpleNamespace(_error_display_name="text")
     error = app_commands.TransformerError(
-        "abc", discord.AppCommandOptionType.string, transformer
+        "hunter2", discord.AppCommandOptionType.string, transformer
     )
     message = describe_error(interaction(), error)
     assert "isn't valid" in message
+    assert "bad argument" in caplog.text
+    assert "hunter2" not in caplog.text
 
 
 def test_unknown_command_message():
@@ -167,50 +158,6 @@ def test_unknown_command_message():
 def test_no_private_message():
     error = app_commands.NoPrivateMessage()
     assert "only works in a server" in describe_error(interaction(), error)
-
-
-def test_a_prefix_user_error_is_shown():
-    error = commands.CommandInvokeError(UserError("No such binary."))
-    assert describe_prefix_error(context(), error) == "No such binary."
-
-
-def test_a_prefix_bad_argument_is_explained():
-    error = commands.BadArgument("not a number")
-    assert "doesn't look right" in describe_prefix_error(context(), error)
-
-
-def test_a_prefix_missing_argument_is_named():
-    param = SimpleNamespace(name="text", displayed_name="text")
-    error = commands.MissingRequiredArgument(param)
-    assert "`text`" in describe_prefix_error(context(), error)
-
-
-def test_a_prefix_unknown_command_is_explained():
-    error = commands.CommandNotFound("nope")
-    assert "Unknown command" in describe_prefix_error(context(), error)
-
-
-def test_a_prefix_cooldown_is_explained():
-    error = commands.CommandOnCooldown(
-        commands.Cooldown(1, 30), 4.6, commands.BucketType.user
-    )
-    assert "5 s" in describe_prefix_error(context(), error)
-
-
-def test_a_prefix_bug_is_logged_with_context(caplog):
-    message = describe_prefix_error(
-        context(), commands.CommandInvokeError(ValueError("x"))
-    )
-    assert "Something went wrong" in message
-    assert "!ciphey by user 123 in guild 456" in caplog.text
-    assert "ValueError: x" in caplog.text
-
-
-async def test_a_failed_prefix_command_is_answered(bot):
-    fake = context()
-    await bot.on_command_error(fake, commands.BadArgument("bad"))
-    fake.reply.assert_awaited_once()
-    assert "doesn't look right" in fake.reply.await_args.kwargs["embed"].description
 
 
 async def test_an_event_error_is_logged(bot, caplog):

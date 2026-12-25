@@ -4,7 +4,7 @@
 class UserError(Exception):
     """Something the user should read, such as "no such binary".
 
-    The error handler shows the message as it is and logs nothing.
+    The error handler shows the message as it is and doesn't log its text.
     """
 
 

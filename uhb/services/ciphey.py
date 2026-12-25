@@ -59,7 +59,7 @@ class Ciphey:
         self,
         command: str | None = None,
         *,
-        timeout: float = SEARCH_SECONDS,
+        timeout: int = SEARCH_SECONDS,
         max_parallel: int = MAX_PARALLEL,
     ) -> None:
         self._command = command or find_ciphey()
@@ -78,7 +78,7 @@ class Ciphey:
             self._command,
             "--json",
             "--cracking-timeout",
-            str(self._timeout),
+            str(self._timeout),  # Ciphey only takes whole seconds
             "--file",
             "/dev/stdin",
             stdin=asyncio.subprocess.PIPE,

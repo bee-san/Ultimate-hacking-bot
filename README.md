@@ -49,7 +49,7 @@ Every setting is read once at start by `uhb/config.py`. The order is: the enviro
 | `UHB_GUILD_ID` | none | Registers the commands in this server only, for development |
 | `UHB_HTTP_TIMEOUT` | `10` | Seconds to wait for an answer from GTFOBins, LOLBAS, tldr-pages and Weakpass |
 | `UHB_HTTP_MAX_BYTES` | `5242880` | Largest answer to accept from those sites, in bytes |
-| `UHB_CIPHEY_TIMEOUT` | `10` | Seconds `/ciphey` may search before it gives up |
+| `UHB_CIPHEY_TIMEOUT` | `10` | Whole seconds `/ciphey` may search before it gives up |
 | `UHB_CIPHEY_MAX_PARALLEL` | `2` | How many `/ciphey` searches may run at once |
 | `UHB_COOLDOWN_SECONDS` | `30` | Seconds a user waits between uses of `/ciphey` and `/crack` |
 | `SHODAN_API_KEY` | none | Not used yet |
@@ -81,7 +81,7 @@ The bot checks the settings before it connects. A missing token, a token that do
 
 Logging goes through the standard `logging` module (`uhb/logging_config.py` sets up the root logger once at start). Every line has the time, level, module name and message. By default it goes to stderr; set `UHB_LOG_FILE` to also write a rotating file.
 
-Every failed slash command is answered with an embed by `CommandTree.on_error` in `uhb/bot.py`: user errors show their text, cooldowns and missing permissions get a plain message, bad arguments and unknown commands get a hint to try again, and anything unexpected is logged with a full traceback and an 8-character reference that is shown to the user. Prefix commands get the same treatment through `on_command_error`. Exceptions in event listeners are logged by `on_error`.
+Every failed slash command is answered with an embed by `CommandTree.on_error` in `uhb/bot.py`: user errors show their text, cooldowns and missing permissions get a plain message, bad arguments and unknown commands get a hint to try again, and anything unexpected is logged with a full traceback and an 8-character reference that is shown to the user. What a person typed is not logged, though the traceback of a bug can repeat part of it. Exceptions in event listeners are logged by `on_error`.
 
 Background loops should use `@logged_loop(...)` from `uhb/tasks.py` instead of `@tasks.loop(...)`: an exception in the body is logged with its traceback and the loop keeps running, where `discord.ext.tasks` would stop it.
 
