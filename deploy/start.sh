@@ -19,6 +19,9 @@ main() {
         exit 3
     fi
     chmod 600 "$DIR/.env"
+    if ((code == 3)); then
+        echo "The bot uses the token that is already in .env."
+    fi
 
     make_network
     podman image exists "$IMAGE:latest" || build_image
