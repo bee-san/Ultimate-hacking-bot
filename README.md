@@ -1,5 +1,8 @@
 # Ultimate-hacking-bot
 
+> [!IMPORTANT]
+> The bot has moved to [bee-san/discord-bot](https://github.com/bee-san/discord-bot). New versions, issues and pull requests are there.
+
 ![Ultimate Hacking Bot](assets/banner.png)
 
 [![Discord](https://img.shields.io/discord/754001738184392704?logo=discord&label=Discord)](https://discord.skerritt.blog)
