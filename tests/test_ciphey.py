@@ -37,8 +37,9 @@ def test_the_path_names_the_keys():
     ],
 )
 def test_no_answer(fields, message):
+    output = answer(**fields)
     with pytest.raises(UserError, match=message):
-        parse_answer(answer(**fields))
+        parse_answer(output)
 
 
 async def test_the_real_ciphey():
@@ -59,11 +60,12 @@ def script(tmp_path, body):
 async def test_a_hanging_ciphey_is_killed(tmp_path, monkeypatch):
     monkeypatch.setattr(ciphey, "KILL_SECONDS", 0.5)
     pid = tmp_path / "pid"
-    command = script(tmp_path, f"echo $$ > {pid}\nexec sleep 60")
+    runner = Ciphey(script(tmp_path, f"echo $$ > {pid}\nexec sleep 60"))
     with pytest.raises(UserError, match="ran out of time"):
-        await Ciphey(command).decode("text")
+        await runner.decode("text")
+    killed = int(pid.read_text())
     with pytest.raises(ProcessLookupError):
-        os.kill(int(pid.read_text()), 0)
+        os.kill(killed, 0)
 
 
 async def test_a_cancelled_search_is_killed(tmp_path):
@@ -76,15 +78,16 @@ async def test_a_cancelled_search_is_killed(tmp_path):
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+    killed = int(pid.read_text())
     with pytest.raises(ProcessLookupError):
-        os.kill(int(pid.read_text()), 0)
+        os.kill(killed, 0)
 
 
 async def test_ciphey_does_not_get_the_token(tmp_path, monkeypatch):
     monkeypatch.setenv("DISCORD_TOKEN", "secret")
     seen = tmp_path / "env"
-    command = script(tmp_path, f"env > {seen}")
+    runner = Ciphey(script(tmp_path, f"env > {seen}"))
     with pytest.raises(RuntimeError, match="no answer"):
-        await Ciphey(command).decode("text")
+        await runner.decode("text")
     assert "PATH=" in seen.read_text()
     assert "DISCORD_TOKEN" not in seen.read_text()

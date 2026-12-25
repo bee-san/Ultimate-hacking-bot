@@ -34,7 +34,7 @@ def parse_page(markdown: str, name: str, url: str) -> Page:
     title = first.removeprefix("# ").strip() if first.startswith("# ") else name
     text = rest if first.startswith("# ") else markdown
     # {{[-x|--extract]}} is a choice between the short and the long option.
-    text = re.sub(r"\{\{(\[.+?\])\}\}", r"\1", text)
+    text = re.sub(r"\{\{(\[[^\]]+\])\}\}", r"\1", text)
     text = re.sub(r"\{\{(.+?)\}\}", r"<\1>", text)
     return Page(title=title, text=text.strip(), url=url)
 

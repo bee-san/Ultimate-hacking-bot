@@ -143,8 +143,9 @@ async def test_an_old_list_is_kept_when_the_site_is_down(lists, http, monkeypatc
 
 async def test_no_list_at_all(http):
     http.answers = {binaries.LOLBAS_URL: UserError("down")}
+    lists = Binaries(http)
     with pytest.raises(UserError):
-        await Binaries(http).find("vim")
+        await lists.find("vim")
 
 
 # tldr
