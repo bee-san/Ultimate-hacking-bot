@@ -52,15 +52,18 @@ restart_and_wait() {
     cursor=$(journalctl --user --lines 0 --show-cursor | sed -n 's/^-- cursor: //p')
     systemctl --user reset-failed uhb 2>/dev/null || true
     systemctl --user restart uhb || return 1
-    for _ in {1..60}; do
+    # After several restarts in a row, Discord makes the bot wait for a minute
+    # before it takes the list of commands.
+    for _ in {1..180}; do
         line=$(journalctl --user --unit uhb --after-cursor "$cursor" --output cat |
             grep --max-count 1 'Running as') || true
         if [[ -n $line ]]; then
             echo "$line"
             return 0
         fi
-        # After exit code 78 systemd doesn't try again.
+        # After exit code 78 systemd doesn't try again. After others it does.
         systemctl --user --quiet is-failed uhb && break
+        (($(systemctl --user show uhb --property NRestarts --value) >= 3)) && break
         sleep 1
     done
     echo "The bot did not come online. Its last lines:" >&2
