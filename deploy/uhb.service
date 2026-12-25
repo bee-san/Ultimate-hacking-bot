@@ -9,8 +9,9 @@ Description=Ultimate Hacking Bot
 [Service]
 Type=notify
 NotifyAccess=all
-ExecStart=/usr/bin/podman run --name uhb --replace --rm --detach --pull=never \
-    --sdnotify=conmon --cgroups=split --log-driver=passthrough \
+ExecStart=/usr/bin/podman --events-backend=none run \
+    --name uhb --replace --rm --detach --pull=never \
+    --sdnotify=conmon --cgroups=split --log-driver=journald \
     --network=uhb-isolated --dns-search=. --hosts-file=none --hostname=uhb \
     --user=uhb --cap-drop=all --security-opt=no-new-privileges \
     --read-only --read-only-tmpfs=false \
@@ -18,8 +19,7 @@ ExecStart=/usr/bin/podman run --name uhb --replace --rm --detach --pull=never \
     --memory=700m --memory-swap=700m --cpus=2 --pids-limit=100 --ulimit=core=0 \
     --env-file=@DIR@/.env \
     localhost/uhb:latest
-ExecStop=/usr/bin/podman stop --ignore --time=15 uhb
-ExecStopPost=-/usr/bin/podman rm --force --ignore uhb
+ExecStop=/usr/bin/podman --events-backend=none stop --ignore --time=15 uhb
 Restart=always
 RestartSec=5
 # The token is missing or wrong. Another try would not change that.
