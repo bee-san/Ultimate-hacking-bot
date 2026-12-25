@@ -37,7 +37,8 @@ build_image() {
 }
 
 image_id() {
-    podman image inspect --format '{{.Id}}' "$1" 2>/dev/null
+    local name=$1
+    podman image inspect --format '{{.Id}}' "$name" 2>/dev/null
 }
 
 install_unit() {
