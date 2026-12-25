@@ -1,8 +1,6 @@
+# Defaults. The environment variables in .env.example override them.
 [bot]
-prefix = "$"
 description = "Ultimate hacking bot"
+# true: only the person who used a command sees the answer.
 hidden_replies = false
-
-[apis]
-shodan = ""
-ciphey = ""
+log_level = "INFO"
