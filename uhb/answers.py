@@ -181,6 +181,19 @@ def _name(identified: Identified, best: Guess | None, has_hash: bool) -> str:
     return "text"
 
 
+def _why(
+    identified: Identified, best: Guess | None, steps: Sequence[Step], has_hash: bool
+) -> str | None:
+    """What speaks for the best guess, unless what is inside the text says more."""
+    if best is None or has_hash or (best.kind == "random" and identified.inside):
+        return None
+    if best.kind in ("encoding", "cipher", "random"):
+        return f"Why: {'; '.join(best.evidence)}."
+    if best.kind == "plaintext" and not steps:
+        return "It is readable as it is, so there is nothing to decode."
+    return None
+
+
 def identified_as(
     identified: Identified, steps: Sequence[Step], *, with_buttons: bool = True
 ) -> dict[str, Any]:
@@ -194,12 +207,8 @@ def identified_as(
     actions = [step.action for step in steps]
     can_crack = Action.CRACK in actions
     has_hash = can_crack or identified.has_hash
-    sections = []
-    explained = has_hash or (best and best.kind == "random" and identified.inside)
-    if best and best.kind in ("encoding", "cipher", "random") and not explained:
-        sections.append(f"Why: {'; '.join(best.evidence)}.")
-    elif best and best.kind == "plaintext" and not steps and not has_hash:
-        sections.append("It is readable as it is, so there is nothing to decode.")
+    why = _why(identified, best, steps, has_hash)
+    sections = [why] if why else []
     # Each limit is small enough for all of them to fit into one embed.
     for title, lines in (
         ("Hash types", identified.hashes),

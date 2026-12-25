@@ -1,7 +1,6 @@
 """Which part of a chat message is worth decoding."""
 
 import base64
-import binascii
 import re
 from collections.abc import Iterable
 
@@ -66,7 +65,7 @@ def _hides_text(token: str) -> bool:
     token = token.rstrip("=")
     try:
         decoded = base64.b64decode(token + "=" * (-len(token) % 4), validate=True)
-    except (binascii.Error, ValueError):
+    except ValueError:
         return False
     return all(32 <= byte < 127 for byte in decoded)
 
@@ -83,23 +82,27 @@ def _looks_plain(token: str) -> bool:
     return all(not word.isascii() or _WORD.fullmatch(word) for word in words)
 
 
+def _bare(token: str) -> str:
+    """A token without the quotes, brackets and formatting around it."""
+    if re.search(r"[^\W_]", token):
+        token = token.lstrip(_BEFORE).rstrip(_AFTER)
+    formatted = _FORMATTED.fullmatch(token)
+    return formatted[2] if formatted else token
+
+
 def _encoded_tokens(text: str) -> Iterable[str]:
     for match in _TOKEN.finditer(text):
         token = match[0]
         if match["flag"]:
             # It may be a flag in ROT13. "flag{...}" only says what one looks like.
-            if re.search(r"\w{3}", token.partition("{")[2]):
-                yield token
+            encoded = re.search(r"\w{3}", token.partition("{")[2])
         elif match["lines"] or match["groups"]:
-            if len(token) >= MIN_PART:
-                yield token
-        elif "://" not in token:
-            if re.search(r"[^\W_]", token):
-                token = token.lstrip(_BEFORE).rstrip(_AFTER)
-            if formatted := _FORMATTED.fullmatch(token):
-                token = formatted[2]
-            if len(token) >= MIN_PART and not _looks_plain(token):
-                yield token
+            encoded = True
+        else:
+            token = _bare(token)
+            encoded = "://" not in token and not _looks_plain(token)
+        if encoded and len(token) >= MIN_PART:
+            yield token
 
 
 def _unique(parts: Iterable[str]) -> list[str]:
