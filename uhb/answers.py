@@ -144,6 +144,19 @@ def not_decoded(answer: Answer, crib: str | None, step: Step | None) -> dict[str
     return {"embed": theme.error(text + _try_next(*steps))}
 
 
+def _name(identified: Identified, best: Guess | None, has_hash: bool) -> str:
+    """What a text looks like, in a few words."""
+    if best and best.kind == "hash":
+        return f"a hash: {best.name}"
+    if has_hash:
+        return "text with a hash in it"
+    if best:
+        return "random or encrypted data" if best.kind == "random" else best.name
+    if identified.formats:
+        return identified.formats[0].partition(":")[0]
+    return "text"
+
+
 def identified_as(identified: Identified, step: Step | None) -> dict[str, Any]:
     best = identified.guesses[0] if identified.guesses else None
     if best is None and not identified.formats and not identified.inside:
@@ -152,15 +165,6 @@ def identified_as(identified: Identified, step: Step | None) -> dict[str, Any]:
             "Check that it is complete."
         )
     has_hash = step is not None and step.action is Action.CRACK
-    if best and best.kind == "hash":
-        name = f"a hash: {best.name}"
-    elif has_hash:
-        name = "text with a hash in it"
-    elif best:
-        name = "random or encrypted data" if best.kind == "random" else best.name
-    else:
-        name = identified.formats[0].partition(":")[0] if identified.formats else "text"
-
     sections = []
     if best and best.kind in ("encoding", "cipher", "random") and not has_hash:
         sections.append(f"Why: {'; '.join(best.evidence)}.")
@@ -179,6 +183,7 @@ def identified_as(identified: Identified, step: Step | None) -> dict[str, Any]:
         sections.append(f"Press Crack to look the hash up in {WEAKPASS}.")
     elif step:
         sections.append("Press Decode to let Ciphey read it.")
+    name = _name(identified, best, has_hash)
     return result(f"Looks like {name}", "\n".join(sections))
 
 

@@ -1,7 +1,6 @@
 """Encode text, hash it, and take a JSON Web Token apart."""
 
 import base64
-import binascii
 import codecs
 import hashlib
 import json
@@ -61,7 +60,7 @@ def _jwt_part(part: str, name: str) -> str:
         data = base64.b64decode(part, altchars=b"-_", validate=True)
         value = json.loads(data)
         text = json.dumps(value, indent=2, ensure_ascii=False)
-    except (binascii.Error, ValueError, RecursionError) as error:
+    except (ValueError, RecursionError) as error:
         raise UserError(
             f"The {name} of this token can't be read. Check that the token is complete."
         ) from error
